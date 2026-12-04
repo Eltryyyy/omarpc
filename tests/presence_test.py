@@ -49,7 +49,10 @@ assert len(cfg["apps"]) == 1 and cfg["apps"][0]["clientId"] == "4444444444444444
 assert cfg["ignore"] == {"hades ii"}
 m = p.detect([proc(1, ["nvim", "f"], "/usr/bin/nvim", start=5), proc(2, ["/x/cs2"], "/x/cs2", "730")], idx, cfg)
 assert [x["name"] for x in m] == ["<b>CS2</b>", "Neovim"], "games outrank custom apps"
-assert p.activity_for(m[1]) == {"timestamps": {"start": 5}, "type": 0, "details": "Editing"}
+assert p.activity_for(m[1]) == {"timestamps": {"start": 5}, "name": "Neovim", "type": 0, "details": "Editing"}
+assert p.image_ref("https://neovim.io/logos/neovim-mark-flat.png").startswith("https://")
+assert p.image_ref("logo") == "logo"
+assert p.image_ref("http://plain.example/x.png") == "" and p.image_ref("javascript:alert(1)") == ""
 with open(p.CONFIG_PATH, "w") as fh:
     fh.write("{broken")
 assert p.load_config()["error"], "broken config reported, not fatal"

@@ -94,17 +94,20 @@ fallback art), and put its id in the config:
 
 ## Custom apps
 
-Each app needs a Discord application id: make one at
-<https://discord.com/developers/applications> (its name is what shows as
-"Playing …"), and upload art under Rich Presence → Art Assets if you want
-a `largeImage` key. Set `clientId` once at the top to share one id, or per
-app.
+Custom apps need a Discord application id: make one at
+<https://discord.com/developers/applications>. One app (say, "OmaRPC") can
+serve every custom app, set once as the top-level `clientId`: each entry's
+`name` is what shows after "Playing", whatever the app is called. A
+per-entry `clientId` overrides it. `largeImage` takes an `https` image URL
+(Discord fetches it) or the key of an art asset uploaded to the app under
+Rich Presence → Art Assets.
 
 ```json
 {
   "clientId": "123456789012345678",
   "apps": [
-    { "process": "nvim", "name": "Neovim", "details": "Editing code" },
+    { "process": "nvim", "name": "Neovim", "details": "Editing code",
+      "largeImage": "https://neovim.io/logos/neovim-mark-flat.png" },
     { "windowClass": "blender", "name": "Blender", "clientId": "234567890123456789",
       "largeImage": "logo", "type": 0 }
   ],
@@ -118,6 +121,8 @@ open Hyprland window (`hyprctl clients`). `type`: 0 Playing, 2 Listening,
 that should never be shared. The file reloads on save.
 
 ## Limits
+
+- One game-or-app activity at a time (games first), plus Navidrome beside it.
 
 - Games that set their own rich presence through a Windows Discord SDK
   inside Proton need a Wine IPC bridge for their *in-game* details; this

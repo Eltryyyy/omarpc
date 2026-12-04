@@ -186,6 +186,14 @@ def music_config(raw):
             "statusDisplay": STATUS_DISPLAY.get(m.get("statusDisplay"), 0)}
 
 
+def image_ref(value):
+    """An art asset key from the Discord app, or an https image URL. Nothing else."""
+    value = clip(value, 512)
+    if re.match(r"^https://[^\s\"'<>]+$", value) or re.match(r"^[A-Za-z0-9_-]{1,64}$", value):
+        return value
+    return ""
+
+
 def load_config():
     """Read the user's custom apps. Missing or broken config means none."""
     empty = lambda err: {"apps": [], "ignore": set(), "error": err, "music": dict(DEFAULT_MUSIC)}
@@ -214,7 +222,7 @@ def load_config():
             "name": clip(item.get("name"), 128) or proc or wclass,
             "details": clip(item.get("details"), 128),
             "state": clip(item.get("state"), 128),
-            "largeImage": clip(item.get("largeImage"), 256),
+            "largeImage": image_ref(item.get("largeImage")),
             "largeText": clip(item.get("largeText"), 128),
             "type": atype if atype in ACTIVITY_TYPES else 0,
         })
@@ -392,6 +400,9 @@ def activity_for(match):
     act = {"timestamps": {"start": int(match["start"])}}
     app = match.get("custom")
     if app:
+        # Discord shows this instead of the application's own name, so one
+        # shared app id can stand in for any number of custom apps.
+        act["name"] = app["name"]
         act["type"] = app["type"]
         if app["details"]:
             act["details"] = app["details"]

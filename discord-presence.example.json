@@ -11,10 +11,8 @@
       "process": "nvim",
       "name": "Neovim",
       "details": "Editing code",
-      "state": "",
-      "largeImage": "",
-      "largeText": "",
-      "type": 0
+      "largeImage": "https://neovim.io/logos/neovim-mark-flat.png",
+      "largeText": "Neovim"
     },
     {
       "windowClass": "blender",
