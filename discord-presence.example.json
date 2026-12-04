@@ -1,0 +1,26 @@
+{
+  "clientId": "",
+  "navidrome": {
+    "enabled": true,
+    "clientId": "",
+    "art": "auto",
+    "statusDisplay": "name"
+  },
+  "apps": [
+    {
+      "process": "nvim",
+      "name": "Neovim",
+      "details": "Editing code",
+      "state": "",
+      "largeImage": "",
+      "largeText": "",
+      "type": 0
+    },
+    {
+      "windowClass": "blender",
+      "name": "Blender",
+      "details": "Making something"
+    }
+  ],
+  "ignore": []
+}

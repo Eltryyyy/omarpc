@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "id": "ameona.omarpc",
+  "name": "OmaRPC",
+  "version": "1.2.0",
+  "author": "Ameona",
+  "license": "MIT",
+  "description": "Discord Rich Presence for Steam, Proton and Wine games, your own apps, and Spotify-style 'Listening to Navidrome'.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaRPC",
+    "description": "Shows what you're playing on Discord, for Steam/Proton/Wine games and custom apps.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaults": {
+      "fetchGameList": true,
+      "interval": 10,
+      "showLabel": true,
+      "hideWhenIdle": false,
+      "maxLabelWidth": 180
+    },
+    "schema": [
+      {
+        "key": "fetchGameList",
+        "type": "boolean",
+        "label": "Download Discord's list of games (about 13 MB, at most weekly)",
+        "defaultValue": true
+      },
+      {
+        "key": "interval",
+        "type": "integer",
+        "label": "Look for games every (seconds)",
+        "min": 5,
+        "max": 60,
+        "step": 5,
+        "defaultValue": 10
+      },
+      {
+        "key": "showLabel",
+        "type": "boolean",
+        "label": "Show the game's name in the bar",
+        "defaultValue": true
+      },
+      {
+        "key": "hideWhenIdle",
+        "type": "boolean",
+        "label": "Hide when nothing is being shared",
+        "defaultValue": false
+      },
+      {
+        "key": "maxLabelWidth",
+        "type": "integer",
+        "label": "Bar label width",
+        "min": 60,
+        "max": 400,
+        "step": 10,
+        "defaultValue": 180
+      }
+    ],
+    "defaultSection": "left"
+  }
+}
