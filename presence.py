@@ -559,6 +559,7 @@ class Daemon:
         self.procs = ProcessTable()
         self.ipc = DiscordIpc()
         self.current = None      # match currently shown in Discord
+        self.game = None         # game running now, shared or not (for Game Mode)
         self.discord = "missing"
         self.error = ""
         self.last_status = None
@@ -570,6 +571,7 @@ class Daemon:
         self.music_ipc = DiscordIpc()
         self.music_state = "idle"
         self.music_track = None
+        self.music_art = ""     # cover URL sent with the track (for Album Accent)
         self.music_sent = None   # (client id, activity json) last sent
         self.music_wake = threading.Event()
         self.music_thread = None
@@ -586,7 +588,7 @@ class Daemon:
                   "games": len((self.index or {}).get("steam", {})),
                   "configError": self.config["error"], "error": self.error,
                   "configPath": CONFIG_PATH, "musicPaused": self.music_paused,
-                  "music": self.music_status()}
+                  "music": self.music_status(), "game": self.game}
         line = json.dumps(status, separators=(",", ":"))
         if line != self.last_status:
             write_atomic(STATUS_PATH, line)
@@ -603,9 +605,11 @@ class Daemon:
 
     def music_status(self):
         t = self.music_track
-        return {"state": self.music_state,
-                "track": {k: t[k] for k in ("title", "artist", "album", "player", "start", "end")}
-                if t else None}
+        track = None
+        if t:
+            track = {k: t[k] for k in ("title", "artist", "album", "player", "start", "end")}
+            track["art"] = self.music_art
+        return {"state": self.music_state, "track": track}
 
     def music_loop(self):
         """Leader only: poll Navidrome and keep the Listening activity in step."""
@@ -649,8 +653,10 @@ class Daemon:
             if self.music_ipc.connected():
                 self.music_ipc.close()
             self.music_sent = None
+            self.music_art = ""
             return True
         url = music.art_for(track, cfg["art"], art, creds)
+        self.music_art = url if isinstance(url, str) and url.startswith("https://") else ""
         act = music.activity(track, url, cfg["statusDisplay"])
         sent = (cfg["clientId"], json.dumps(act, sort_keys=True))
         if sent == self.music_sent and self.music_ipc.alive():
@@ -751,6 +757,9 @@ class Daemon:
             self.maybe_fetch()
             matches = detect(self.procs.scan(), self.index, self.config)
             want = matches[0] if matches else None
+            game = next((m for m in matches if m["source"] != "custom"), None)
+            self.game = ({k: game[k] for k in ("appId", "name", "source", "start", "pid")}
+                         if game else None)
             # Stick with what is showing while it still runs, so two games don't flap.
             if self.current and not self.paused:
                 for m in matches:
