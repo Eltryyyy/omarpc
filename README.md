@@ -1,7 +1,23 @@
+<p align="center"><img src="assets/banner.png" alt="OmaRPC: Discord Rich Presence for Omarchy" width="760"></p>
+
 # OmaRPC (`ameona.omarpc`)
 
-Discord Rich Presence for games and apps on Omarchy, with what you're
-sharing shown in the bar.
+Discord Rich Presence for games and apps on [Omarchy](https://omarchy.org),
+plus a Spotify-style "Listening to Navidrome", with what you're sharing
+shown in the bar.
+
+## Install
+
+```sh
+omarchy plugin add https://github.com/Eltryyyy/omarpc --enable
+```
+
+This clones it into `~/.config/omarchy/plugins/ameona.omarpc/` and puts it
+in the bar's left section. Update later with `omarchy plugin update
+ameona.omarpc`. Needs the Discord desktop client (native, Flatpak or
+Vesktop) and `python3`; nothing else to install.
+
+For "Listening to Navidrome", see [Navidrome](#navidrome-listening-to-navidrome) below.
 
 ## How it works
 
