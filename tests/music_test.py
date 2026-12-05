@@ -40,6 +40,7 @@ assert t.update([], 10, now=1040) is None
 t = m.Tracker(); r = t.update([entry(state="playing", positionMs=0, rate=2.0)], 10, now=1000)
 assert r["end"] - r["start"] == 100
 
+tr0 = dict(entry(), start=1, end=201)
 # Activity: Listening, art only from the allowed host, short strings padded, sizes capped.
 tr = dict(entry(title="A", artist="<b>x</b>" * 40), start=1, end=201)
 act = m.activity(tr, "https://is1-ssl.mzstatic.com/image/thumb/Music/x/512x512bb.jpg", 1)
@@ -113,6 +114,40 @@ except OSError:
     pass
 assert log == ["createShare.view", "deleteShare.view"], "share deleted even on failure"
 m.subsonic, m.urllib.request.urlopen = real_sub, real_open
+
+# Listen button: only a share page URL on the activity, reused until near expiry, failures backed off.
+SH = "https://navi.example/share/AbC123xyz"
+assert m.activity(tr0, "", 0, SH)["buttons"] == [{"label": "Listen on Navidrome", "url": SH}]
+assert "buttons" not in m.activity(tr0, "", 0, "https://navi.example/rest/stream?id=1&t=x")
+assert "buttons" not in m.activity(tr0, "", 0, "")
+made = []
+def mk(c, sid):
+    made.append(sid)
+    if sid == "bad": raise OSError("sharing off")
+    return SH, 100000
+purged = []
+L = m.ListenLinks(tmp + "/listen.json", mk, lambda c, now: purged.append(now))
+assert L.get(creds, "s1", now=1000) == SH and L.get(creds, "s1", now=2000) == SH and made == ["s1"]
+assert L.get(creds, "s1", now=100000 - m.LISTEN_MIN_LEFT + 1) == SH and made == ["s1", "s1"], "renewed near expiry"
+assert purged == [1000, 100000 - m.LISTEN_MIN_LEFT + 1], purged  # once per few hours, not per share
+assert L.get(creds, "bad", now=1000) == "" and L.get(creds, "bad", now=1100) == "" and made.count("bad") == 1
+assert L.get(creds, "../x", now=1000) == "" and L.get(None, "s1") == ""
+assert m.ListenLinks(tmp + "/listen.json", mk).get(creds, "s1", now=3000) == SH, "kept on disk"
+assert m.ListenLinks(tmp + "/listen.json", mk).get(other, "s1", now=3000) == SH and made[-1] == "s1", "per server"
+assert m.create_listen_share(dict(creds, url="http://lan.example"), "s1") == ("", 0)
+
+# purge_listen_shares: only this plugin's expired shares.
+log = []
+def fake_shares(c, ep, **kw):
+    log.append((ep, kw.get("id")))
+    if ep == "getShares.view": return {"shares": {"share": [
+        {"id": "old", "description": m.LISTEN_DESC, "expires": "2020-01-01T00:00:00Z"},
+        {"id": "live", "description": m.LISTEN_DESC, "expires": "2099-01-01T00:00:00-06:00"},
+        {"id": "mine", "description": "my album share", "expires": "2020-01-01T00:00:00Z"}]}}
+    return {}
+m.subsonic = fake_shares
+assert m.purge_listen_shares(creds) == 1 and ("deleteShare.view", "old") in log and len(log) == 2
+m.subsonic = real_sub
 
 # iTunes matching on canned results: needs the album, never a stray hit.
 import urllib.request

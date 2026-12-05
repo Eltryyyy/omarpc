@@ -90,6 +90,14 @@ fallback art), and put its id in the config:
   album is looked up, and shared, at most once a month.
 - `statusDisplay`: what the member list shows after "Listening to":
   `name` (Navidrome), `artist`, or `title`.
+- `listenButton: true` adds a **Listen on Navidrome** button. It links a
+  public share of that one song on your server (stream only, no download)
+  that expires after a day; one share per song is reused while it has two
+  hours left, and the plugin deletes its own expired shares (description
+  "OmaRPC listen link (expires)"). Anyone who sees your presence can play
+  the song and sees your server's address. Needs `EnableSharing` and an
+  `https` server URL. Discord never shows buttons on your own profile, so
+  check from another account. Off by default.
 - `enabled: false` turns it off; the popup switch pauses it.
 
 ## Custom apps

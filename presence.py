@@ -83,6 +83,7 @@ PAUSED_PATH = STATE_DIR + "/paused"
 MUSIC_PAUSED_PATH = STATE_DIR + "/paused-music"
 NAVIDROME_ENV = xdg("XDG_CONFIG_HOME", ".config") + "/omarchy/navidrome.env"
 ART_CACHE_PATH = CACHE_DIR + "/art.json"
+LISTEN_CACHE_PATH = CACHE_DIR + "/listen.json"
 # One bar per monitor means one daemon per monitor. Only the one holding the
 # lock talks to Discord; the rest mirror its status and pass commands along.
 RUN_DIR = (os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()).rstrip("/") + "/omarchy-discord-presence"
@@ -171,7 +172,7 @@ def fetch_index():
 
 # ---------------------------------------------------------------- user config
 
-DEFAULT_MUSIC = {"enabled": True, "clientId": "", "art": "auto", "statusDisplay": 0}
+DEFAULT_MUSIC = {"enabled": True, "clientId": "", "art": "auto", "statusDisplay": 0, "listenButton": False}
 STATUS_DISPLAY = {"name": 0, "artist": 1, "title": 2}
 
 
@@ -183,7 +184,8 @@ def music_config(raw):
     return {"enabled": m.get("enabled", True) is not False,
             "clientId": cid if ID_RE.match(cid) else "",
             "art": m.get("art") if m.get("art") in music.ART_MODES else "auto",
-            "statusDisplay": STATUS_DISPLAY.get(m.get("statusDisplay"), 0)}
+            "statusDisplay": STATUS_DISPLAY.get(m.get("statusDisplay"), 0),
+            "listenButton": m.get("listenButton") is True}
 
 
 def image_ref(value):
@@ -573,6 +575,7 @@ class Daemon:
         self.music_track = None
         self.music_art = ""     # cover URL sent with the track (for Album Accent)
         self.music_sent = None   # (client id, activity json) last sent
+        self.listen_links = music.ListenLinks(LISTEN_CACHE_PATH)
         self.music_wake = threading.Event()
         self.music_thread = None
 
@@ -657,7 +660,8 @@ class Daemon:
             return True
         url = music.art_for(track, cfg["art"], art, creds)
         self.music_art = url if isinstance(url, str) and url.startswith("https://") else ""
-        act = music.activity(track, url, cfg["statusDisplay"])
+        listen = self.listen_links.get(creds, track.get("id", "")) if cfg.get("listenButton") else ""
+        act = music.activity(track, url, cfg["statusDisplay"], listen)
         sent = (cfg["clientId"], json.dumps(act, sort_keys=True))
         if sent == self.music_sent and self.music_ipc.alive():
             return True

@@ -11,6 +11,7 @@ cover link (which carries the login token) must never be used. Art comes
 from Apple's public iTunes Search API instead (artist + album), or none.
 """
 
+import datetime
 import hashlib
 import json
 import os
@@ -226,6 +227,120 @@ def navidrome_art(creds, album_id):
                 pass  # it expires on its own in two minutes anyway
 
 
+# ------------------------------------------------------------ listen links
+
+LISTEN_DESC = "OmaRPC listen link (expires)"
+LISTEN_TTL = 24 * 3600          # a listen share lives a day
+LISTEN_MIN_LEFT = 2 * 3600      # reuse a share only while it has this long left
+LISTEN_CACHE_MAX = 300
+SHARE_URL_RE = re.compile(r"^https://[^\s/?#@]+(/[^\s?#@]*)?/share/[A-Za-z0-9_-]{4,64}$")
+SONG_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def create_listen_share(creds, song_id):
+    """A public share page for one song on the user's own Navidrome, or "".
+
+    Anyone with the link can stream that song (not download it) until the share
+    expires a day later. Only for an https server: Discord shows the link.
+    """
+    if not creds["url"].startswith("https://") or not SONG_ID_RE.match(song_id or ""):
+        return "", 0
+    expires = int(time.time()) + LISTEN_TTL
+    share = subsonic(creds, "createShare.view", id=song_id, description=LISTEN_DESC, expires=expires * 1000)
+    items = (share.get("shares") or {}).get("share") or []
+    item = items[0] if isinstance(items, list) and items and isinstance(items[0], dict) else {}
+    url = str(item.get("url", ""))
+    if not url.startswith(creds["url"] + "/share/") or not SHARE_URL_RE.match(url):
+        return "", 0
+    return url, expires
+
+
+def purge_listen_shares(creds, now=None):
+    """Delete this plugin's own listen shares that have expired. Returns how many."""
+    now = time.time() if now is None else now
+    r = subsonic(creds, "getShares.view")
+    items = (r.get("shares") or {}).get("share") or []
+    gone = 0
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or item.get("description") != LISTEN_DESC:
+            continue
+        exp = item.get("expires")
+        try:  # ISO 8601 with a zone, e.g. 2026-12-05T01:02:03.456Z or ...-06:00
+            when = datetime.datetime.fromisoformat(str(exp))
+            if when.tzinfo is None:
+                continue
+            ts = when.timestamp()
+        except (ValueError, OverflowError):
+            continue
+        if ts < now and item.get("id"):
+            try:
+                subsonic(creds, "deleteShare.view", id=str(item["id"]))
+                gone += 1
+            except Exception:
+                pass
+    return gone
+
+
+class ListenLinks:
+    """Share links by song id, on disk, reused until close to expiry."""
+
+    RETRY_AFTER = 600
+    PURGE_EVERY = 6 * 3600
+
+    def __init__(self, path, create=create_listen_share, purge=purge_listen_shares):
+        self.path, self.create, self.purge = path, create, purge
+        self.data, self.failed, self.last_purge = {}, {}, float("-inf")
+        try:
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+            if isinstance(d, dict):
+                self.data = {k: v for k, v in d.items()
+                             if isinstance(v, list) and len(v) == 3 and isinstance(v[0], str)
+                             and SHARE_URL_RE.match(v[0]) and isinstance(v[1], (int, float))
+                             and isinstance(v[2], str)}
+        except (OSError, ValueError):
+            pass
+
+    def get(self, creds, song_id, now=None):
+        now = time.time() if now is None else now
+        if not creds or not SONG_ID_RE.match(song_id or ""):
+            return ""
+        key = creds["url"] + "\x1f" + song_id
+        hit = self.data.get(key)
+        if hit and hit[1] - now > LISTEN_MIN_LEFT and hit[0].startswith(creds["url"] + "/share/"):
+            return hit[0]
+        if now - self.failed.get(key, 0) < self.RETRY_AFTER:
+            return ""
+        try:
+            url, expires = self.create(creds, song_id)
+        except Exception:
+            self.failed[key] = now
+            return ""
+        if not url:
+            self.failed[key] = now
+            return ""
+        self.data = {k: v for k, v in self.data.items() if v[1] > now}
+        self.data[key] = [url, expires, song_id]
+        if len(self.data) > LISTEN_CACHE_MAX:
+            for k in sorted(self.data, key=lambda k: self.data[k][1])[:len(self.data) - LISTEN_CACHE_MAX]:
+                del self.data[k]
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(self.data, fh)
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
+        if now - self.last_purge > self.PURGE_EVERY:
+            self.last_purge = now
+            try:
+                self.purge(creds, now)
+            except Exception:
+                pass
+        return url
+
+
 class ArtCache:
     """Art URLs by key, on disk, hits and misses alike."""
 
@@ -323,7 +438,10 @@ def fit(text):
     return text + "\u200b" if len(text) == 1 else text
 
 
-def activity(track, art_url, status_display=0):
+LISTEN_LABEL = "Listen on Navidrome"
+
+
+def activity(track, art_url, status_display=0, listen_url=""):
     act = {"type": 2, "details": fit(track["title"]) or "Unknown title",
            "timestamps": {"start": track["start"]}}
     if track["end"] > track["start"]:
@@ -339,4 +457,6 @@ def activity(track, art_url, status_display=0):
         act["assets"] = assets
     if status_display in (1, 2):
         act["status_display_type"] = status_display
+    if listen_url and SHARE_URL_RE.match(listen_url) and len(listen_url) <= 512:
+        act["buttons"] = [{"label": LISTEN_LABEL, "url": listen_url}]
     return act
